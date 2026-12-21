@@ -89,6 +89,31 @@ A machine that `orbnix` did not create is never stopped or deleted, even if it h
 the name of one that was. If the record is lost, existing machines are simply left
 alone.
 
+### What is left behind
+
+With the default `stop`, a removed machine still shows in `orb list` as `stopped`,
+and so does a machine you only commented out. That is deliberate: removing a line
+from your configuration should not destroy a database. To free the disk, delete
+the machine yourself:
+
+```sh
+orb delete -f <name>
+```
+
+Deleting by hand is safe. `orbnix` drops the machine from its record on the next
+apply, and a later machine with the same name is created from scratch.
+
+To have removed machines deleted for you, set:
+
+```nix
+virtualisation.orbstack.onRemove = "delete";
+```
+
+The helper machine `orbnix-builder` also stays, stopped, so that the next machine
+is created faster. It holds nothing you need: delete it whenever you like, and it
+is created again when a new machine has to be built. `tests/e2e.sh` leaves its own
+helper, `orbnix-e2e-builder`, unless run with `--clean`.
+
 ## Using a machine
 
 ### After a switch
