@@ -18,8 +18,8 @@ NixOS machines declared in your nix-darwin configuration, running on
 }
 ```
 
-**Status: early.** Tested against OrbStack 2.3.0 on one Mac. See
-[Known limits](#known-limits).
+**Status: early.** Tested against OrbStack 2.3.0 on one Mac. Updating a machine
+through the launchd agent, and running more than one machine, are not tested yet.
 
 ## Setup
 
@@ -117,20 +117,17 @@ Machine names use lowercase letters, digits and hyphens.
    `orb import`, so its first boot is already your configuration.
 4. An existing machine builds its new system itself and switches to it.
 
+Each machine includes `modules/guest.nix`, the settings OrbStack applies to the
+NixOS machines it creates itself (default user, networking, integration). OrbStack
+generates those settings inside a machine, so orbnix carries its own version in
+order to evaluate a machine before it exists. `tests/upstream-create.sh` reports
+when OrbStack's version changes.
+
 ## Known limits
 
-- **Creation relies on an undocumented format**, the layout of `orb export` on
-  OrbStack 2.3.0. The supported route, `orb create nixos`, fails on 2.3.0
-  ([orbstack/orbstack#2855](https://github.com/orbstack/orbstack/issues/2855), fixed
-  for the next version).
-- **`modules/guest.nix` copies the configuration OrbStack generates** for a NixOS
-  machine, and can drift when OrbStack changes.
-- **Updating a machine in place is tested in `tests/e2e.sh`**, but not yet through
-  the launchd agent. **More than one machine** is not tested at all.
+- **aarch64 guests only.**
+- **Each machine has its own Nix store** and builds its own system.
 - **The Mac's custom CA certificates are not copied** into machines.
-- **aarch64 guests only**, each with its own Nix store.
-- **On OrbStack 2.2.5**, `<name>.orb.local` stops answering for one to five minutes
-  after a machine restarts. 2.3.0 fixes that.
 
 ## Development
 
@@ -138,8 +135,15 @@ Machine names use lowercase letters, digits and hyphens.
 direnv allow                # or: nix develop --impure
 nix flake check             # lint and module evaluation
 tests/e2e.sh                # creates and deletes machines on your OrbStack
-tests/upstream-create.sh    # does `orb create nixos` work on this OrbStack?
+tests/upstream-create.sh    # after an OrbStack update; see below
 ```
+
+`tests/upstream-create.sh` checks two things on the installed OrbStack. First,
+whether `orb create nixos` works; on 2.3.0 it does not
+([orbstack/orbstack#2855](https://github.com/orbstack/orbstack/issues/2855)), which
+is why orbnix creates machines with `orb import`. Second, whether the NixOS
+configuration OrbStack generates still matches the one `modules/guest.nix` was
+written from.
 
 `orbnix apply MANIFEST` also works without nix-darwin; `lib.mkManifest` builds the
 manifest. See `tests/default.nix`.
