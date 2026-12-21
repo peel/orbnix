@@ -1,0 +1,11 @@
+.devenv/
+.direnv/
+.pre-commit-config.yaml
+.worktrees/
+.fiddle/
+.env
+result
+result-*
+*~
+\#*\#
+.DS_Store
