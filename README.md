@@ -1,4 +1,4 @@
-# orb-containers.nix
+# orbnix
 
 Declarative NixOS machines for nix-darwin, running on [OrbStack](https://orbstack.dev).
 The nix-darwin counterpart of NixOS's `containers.<name>`: you describe a NixOS
@@ -6,7 +6,7 @@ system in your darwin configuration and it runs as an OrbStack machine.
 
 ```nix
 {
-  imports = [inputs.orb-containers.darwinModules.default];
+  imports = [inputs.orbnix.darwinModules.default];
 
   virtualisation.machines.database = {
     memory = 4096; # MiB

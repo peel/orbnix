@@ -122,7 +122,7 @@ in {
 
     environment = {
       etc."resolv.conf".source = "/opt/orbstack-guest/etc/resolv.conf";
-      etc."orbnix-managed".text = "managed by orb-containers.nix\n";
+      etc."orbnix-managed".text = "managed by orbnix\n";
 
       # Puts OrbStack's guest tools (`mac`, `open`, ...) on PATH in login shells.
       shellInit = ''

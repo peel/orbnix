@@ -1,5 +1,5 @@
 {
-  description = "orb-containers.nix — declarative NixOS machines for nix-darwin, backed by OrbStack";
+  description = "orbnix — declarative NixOS machines for nix-darwin, backed by OrbStack";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

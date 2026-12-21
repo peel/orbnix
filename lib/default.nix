@@ -51,7 +51,7 @@ in rec {
         }).config.system.build.toplevel;
     in
       assert lib.assertMsg (validName name)
-      "orb-containers: machine name '${name}' must match ${namePattern}"; {
+      "orbnix: machine name '${name}' must match ${namePattern}"; {
         drv = builtins.unsafeDiscardOutputDependency toplevel.drvPath;
         out = builtins.unsafeDiscardStringContext toplevel.outPath;
         autoStart = m.autoStart or true;
@@ -60,11 +60,11 @@ in rec {
       };
   in
     assert lib.assertMsg (validName builder)
-    "orb-containers: builder name '${builder}' must match ${namePattern}";
+    "orbnix: builder name '${builder}' must match ${namePattern}";
     assert lib.assertMsg (validName scope)
-    "orb-containers: scope '${scope}' must match ${namePattern}";
+    "orbnix: scope '${scope}' must match ${namePattern}";
     assert lib.assertMsg (lib.elem onRemove ["keep" "stop" "delete"])
-    "orb-containers: onRemove is '${onRemove}', expected keep, stop or delete";
+    "orbnix: onRemove is '${onRemove}', expected keep, stop or delete";
       pkgs.writeText "orbnix-manifest.json" (builtins.toJSON {
         version = 1;
         inherit user uid builder scope onRemove;

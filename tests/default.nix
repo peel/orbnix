@@ -31,7 +31,7 @@
     u = builtins.getEnv "USER";
   in
     if u == ""
-    then throw "orb-containers e2e manifests need --impure, to read $USER"
+    then throw "orbnix e2e manifests need --impure, to read $USER"
     else u;
 
   e2eBase = {
@@ -118,7 +118,7 @@ in {
 
     # Building this instantiates both guests on macOS; it must not build them.
     manifest =
-      pkgs.runCommand "orb-containers-manifest-check" {
+      pkgs.runCommand "orbnix-manifest-check" {
         nativeBuildInputs = [pkgs.jq];
         manifest = darwin.config.virtualisation.orbstack.manifest;
         agentArgs = builtins.toJSON agent.ProgramArguments;
