@@ -51,6 +51,23 @@
         example = 4096;
         description = "Memory limit in MiB. `null` leaves OrbStack's setting untouched.";
       };
+      isolated = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Whether the machine is cut off from the Mac: no files under `/mnt/mac`, no
+          `mac` command and no SSH agent. Changing this restarts a running machine.
+        '';
+      };
+      isolateNetwork = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Whether an isolated machine is also blocked from the Mac's addresses and from
+          other machines. The internet stays reachable. Needs `isolated`. Changing this
+          restarts a running machine.
+        '';
+      };
       config = mkOption {
         type = types.deferredModule;
         default = {};

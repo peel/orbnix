@@ -49,7 +49,8 @@ ssh database@orb
   `psql -h database.orb.local`. Open the port in the machine's firewall first.
 - **Mac files** are at `/mnt/mac` in the machine. `mac <command>` runs a command on
   the Mac.
-- **The user** has your macOS name and UID, with passwordless `sudo`.
+- **The user** has your macOS name and UID, with passwordless `sudo` unless you turn
+  it off; see [Isolating a machine](#isolating-a-machine).
 
 ## Changing a machine
 
@@ -58,6 +59,29 @@ data.
 
 Changes made by hand inside the machine, such as `nix-env -i` or edits under
 `/etc`, can be lost on the next switch.
+
+## Isolating a machine
+
+By default a machine can read and write your Mac files and run commands on your Mac.
+To run something you do not trust, cut it off:
+
+```nix
+virtualisation.machines.sandbox = {
+  isolated = true;                      # no Mac files, `mac` command or SSH agent
+  isolateNetwork = true;                # no Mac addresses or other machines
+  config.orbstack.guest.admin = false;  # no `sudo` for the machine's user
+};
+```
+
+The internet stays reachable. Changing `isolated` or `isolateNetwork` restarts a
+running machine, because OrbStack only applies them at the next start.
+
+Two limits:
+
+- All machines share OrbStack's Linux kernel, so this is weaker than a virtual
+  machine for each of them.
+- Nix builds inside an isolated machine run without Nix's own build sandbox, because
+  OrbStack gives such a machine no kernel namespaces.
 
 ## Removing a machine
 
@@ -95,6 +119,8 @@ Per machine, under `virtualisation.machines.<name>`:
 | `autoStart` | `true` | Start the machine on switch and login if it is stopped |
 | `cpus` | `null` | CPU core limit |
 | `memory` | `null` | Memory limit in MiB |
+| `isolated` | `false` | Cut the machine off from the Mac |
+| `isolateNetwork` | `false` | Also block the Mac's addresses and other machines; needs `isolated` |
 
 For all machines, under `virtualisation.orbstack`:
 

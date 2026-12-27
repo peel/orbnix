@@ -58,6 +58,7 @@ step "build orbnix and both manifests"
 orbnix="$(nix build .#orbnix --no-link --print-out-paths)/bin/orbnix"
 v1=$(nix build --impure .#e2e.v1 --no-link --print-out-paths)
 v2=$(nix build --impure .#e2e.v2 --no-link --print-out-paths)
+isolated=$(nix build --impure .#e2e.isolated --no-link --print-out-paths)
 rm_keep=$(nix build --impure .#e2e.removedKeep --no-link --print-out-paths)
 rm_stop=$(nix build --impure .#e2e.removedStop --no-link --print-out-paths)
 rm_delete=$(nix build --impure .#e2e.removedDelete --no-link --print-out-paths)
@@ -130,6 +131,32 @@ port_open "$ip" 5432 || fail "5432 closed 30s after restart"
 "$orbnix" status "$v2" > /dev/null 2>&1 || fail "status does not report in sync after restart"
 ok
 
+step "isolating a running machine takes effect and keeps its data"
+orb -m "$M" bash -c 'mac true' > /dev/null 2>&1 || fail "the machine cannot run commands on the Mac before it is isolated"
+orb -m "$M" id -nG | grep -qw wheel || fail "the user is not in wheel before admin is turned off"
+"$orbnix" apply "$isolated" || fail "apply isolated exited $?"
+orb -m "$M" test -d "/mnt/mac/Users/$USER" && fail "/mnt/mac/Users/$USER is still visible"
+orb -m "$M" bash -c 'mac true' > /dev/null 2>&1 && fail "the machine can still run commands on the Mac"
+orb -m "$M" id -nG | grep -qw wheel && fail "the user is still in wheel"
+orb -m "$M" bash -c 'nix build --no-link --impure --expr "derivation { name = \"t\"; system = \"aarch64-linux\"; builder = \"/bin/sh\"; args = [\"-c\" \"echo \$RANDOM > \$out\"]; }"' > /dev/null 2>&1 || fail "Nix cannot build in the isolated machine"
+[ "$(sql 'select v from t;')" = kept ] || fail "row lost when the machine was isolated"
+"$orbnix" status "$isolated" > /dev/null 2>&1 || fail "status does not report in sync"
+[ "$(orb -m "$M" bash -c 'systemctl --failed --no-legend | wc -l')" = 0 ] || fail "there are failed units in the isolated machine"
+ok
+
+step "applying the isolated manifest again does not restart the machine"
+log=$("$orbnix" apply "$isolated" 2>&1) || fail "second apply isolated exited $?"
+printf '%s\n' "$log" | grep -q restarting && fail "it restarted without a change: $log"
+ok
+
+step "a machine created as isolated is isolated from its first start"
+orb delete -f "$M" > /dev/null
+"$orbnix" apply "$isolated" || fail "apply isolated exited $?"
+[ "$(orb list -f json | jq -c --arg n "$M" '.[] | select(.name == $n) | .config | [.isolated, .isolate_network, .forward_ssh_agent]')" = '[true,true,false]' ] || fail "OrbStack does not list it as isolated"
+orb -m "$M" test -d "/mnt/mac/Users/$USER" && fail "/mnt/mac/Users/$USER is visible"
+sql "create table t(v text); insert into t values ('kept');" || fail "insert failed"
+ok
+
 step "the created machine is recorded, the builder is not"
 recorded "$M" || fail "$M is not in the record of created machines"
 recorded "$B" && fail "the builder is in the record of created machines"
@@ -146,8 +173,9 @@ step "removed with onRemove=stop: stopped, not deleted"
 recorded "$M" || fail "a stopped machine was dropped from the record"
 ok
 
-step "declared again: comes back with its data"
+step "declared again without isolation: comes back with its data and with the Mac"
 "$orbnix" apply "$v2" || fail "apply v2 exited $?"
+orb -m "$M" test -d "/mnt/mac/Users/$USER" || fail "/mnt/mac/Users/$USER is not visible again"
 [ "$(state_of "$M")" = running ] || fail "machine is $(state_of "$M"), expected running"
 [ "$(sql 'select v from t;')" = kept ] || fail "row lost across stop and re-declare"
 ok

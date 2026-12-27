@@ -47,16 +47,22 @@ in rec {
       toplevel =
         (mkGuest {
           inherit name user uid;
-          modules = lib.toList (m.config or {});
+          modules =
+            lib.toList (m.config or {})
+            ++ lib.optional (m.isolated or false) ../modules/isolated.nix;
         }).config.system.build.toplevel;
     in
       assert lib.assertMsg (validName name)
-      "orbnix: machine name '${name}' must match ${namePattern}"; {
+      "orbnix: machine name '${name}' must match ${namePattern}";
+      assert lib.assertMsg ((m.isolateNetwork or false) -> (m.isolated or false))
+      "orbnix: machine '${name}' sets isolateNetwork without isolated; OrbStack only isolates the network of an isolated machine"; {
         drv = builtins.unsafeDiscardOutputDependency toplevel.drvPath;
         out = builtins.unsafeDiscardStringContext toplevel.outPath;
         autoStart = m.autoStart or true;
         cpus = m.cpus or null;
         memoryMiB = m.memory or null;
+        isolated = m.isolated or false;
+        isolateNetwork = m.isolateNetwork or false;
       };
   in
     assert lib.assertMsg (validName builder)
