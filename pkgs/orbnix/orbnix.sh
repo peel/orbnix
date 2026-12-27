@@ -52,6 +52,8 @@ load_manifest() {
 
 mf() { jq -r "$1" "$MANIFEST"; }
 mfield() { jq -r --arg n "$1" ".machines[\$n].$2 // empty" "$MANIFEST"; }
+# A setting that a manifest of an older orbnix does not have counts as false.
+mbool() { jq -r --arg n "$1" ".machines[\$n].$2 // false" "$MANIFEST"; }
 
 machine_names() { jq -r '.machines | keys[]' "$MANIFEST"; }
 
@@ -174,6 +176,26 @@ apply_limits() {
   set_limit "$1" memory_mib "$(mfield "$1" memoryMiB)"
 }
 
+isolation_of() {
+  "$ORB" config show | grep -E "^machine\.$1\.(isolated|isolate_network): " || true
+}
+
+# OrbStack accepts a change of isolation on a running machine and shows it at once,
+# but the machine keeps its access until it restarts.
+apply_isolation() {
+  local m="$1" before
+  before=$(isolation_of "$m")
+  set_limit "$m" isolated "$(mbool "$m" isolated)"
+  # OrbStack only has this setting for an isolated machine.
+  if [ "$(mbool "$m" isolated)" = true ]; then
+    set_limit "$m" isolate_network "$(mbool "$m" isolateNetwork)"
+  fi
+  if [ "$(isolation_of "$m")" != "$before" ] && [ "$(machine_state "$m")" = running ]; then
+    log "$m: restarting, so that the change of isolation takes effect"
+    "$ORB" restart "$m" > /dev/null
+  fi
+}
+
 # --- copying derivations into Linux -------------------------------------------
 
 # push_closure KIND MACHINE DRV
@@ -209,14 +231,19 @@ push_closure() {
 
 # realise KIND MACHINE DRV -> prints the output path
 realise() {
-  local kind="$1" m="$2" drv="$3" run out
+  local kind="$1" m="$2" drv="$3" run out options=""
   case "$kind" in
-    guest) run=guest ;;
+    guest)
+      run=guest
+      # An isolated machine has no kernel namespaces, which Nix's build sandbox needs.
+      # The running system may still have the sandbox on, so say it here as well.
+      if isolation_of "$m" | grep -q "isolated: true"; then options="--option sandbox false"; fi
+      ;;
     builder) run=builder_exec ;;
     *) refuse "realise: unknown kind '$kind'" ;;
   esac
   log "$m: building $(basename "$drv")"
-  if ! out=$("$run" "$m" "nix-store --realise $drv 2> /tmp/orbnix-realise.log"); then
+  if ! out=$("$run" "$m" "nix-store --realise $options $drv 2> /tmp/orbnix-realise.log"); then
     "$run" "$m" 'tail -n 30 /tmp/orbnix-realise.log' >&2 || true
     return 1
   fi
@@ -274,6 +301,8 @@ image_config() {
     --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     --argjson uid "$(id -u)" \
     --argjson gid "$(id -g)" \
+    --argjson isolated "$(mbool "$m" isolated)" \
+    --argjson isolateNetwork "$(mbool "$m" isolateNetwork)" \
     '{
       version: 1,
       record: {
@@ -281,9 +310,9 @@ image_config() {
         name: $name,
         image: {distro: "nixos", version: "unstable", arch: "arm64", variant: "default"},
         config: {
-          isolated: false,
-          forward_ssh_agent: true,
-          isolate_network: false,
+          isolated: $isolated,
+          forward_ssh_agent: ($isolated | not),
+          isolate_network: $isolateNetwork,
           default_username: $user,
           http_port: 0,
           https_port: 0
@@ -372,6 +401,7 @@ apply_one() {
     distro=$(machine_distro "$m")
     [ "$distro" = nixos ] || refuse "machine '$m' exists but is '$distro', not nixos; orbnix will not touch it"
     apply_limits "$m"
+    apply_isolation "$m"
   fi
 
   if [ "$state" != running ] && [ "$(mfield "$m" autoStart)" != true ]; then

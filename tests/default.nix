@@ -41,13 +41,16 @@
     scope = "e2e";
   };
 
-  e2eManifest = modules:
+  e2eManifest = modules: e2eManifestWith modules {};
+  e2eManifestWith = modules: settings:
     orbLib.mkManifest (e2eBase
       // {
-        machines.orbnix-e2e = {
-          memory = 2048;
-          config.imports = modules;
-        };
+        machines.orbnix-e2e =
+          {
+            memory = 2048;
+            config.imports = modules;
+          }
+          // settings;
       });
 
   # The machine is no longer listed: what happens to it depends on onRemove.
@@ -70,6 +73,8 @@
           cache = {
             autoStart = false;
             cpus = 2;
+            isolated = true;
+            isolateNetwork = true;
             config = redis;
           };
         };
@@ -95,6 +100,25 @@
     }).outPath
     true);
 
+  badIsolation = builtins.tryEval (builtins.seq
+    (orbLib.mkManifest {
+      inherit pkgs user;
+      machines.leaky = {
+        isolateNetwork = true;
+        config = {};
+      };
+    }).outPath
+    true);
+
+  guestGroups = admin:
+    (orbLib.mkGuest {
+      name = "groups";
+      inherit user;
+      modules = [{orbstack.guest = {inherit admin;};}];
+    }).config.users.users.${
+      user
+    }.extraGroups;
+
   badOnRemove = builtins.tryEval (builtins.seq
     (orbLib.mkManifest {
       inherit pkgs user;
@@ -108,6 +132,10 @@ in {
   e2e = {
     v1 = e2eManifest [postgres];
     v2 = e2eManifest [postgres redis];
+    isolated = e2eManifestWith [postgres redis {orbstack.guest.admin = false;}] {
+      isolated = true;
+      isolateNetwork = true;
+    };
     removedKeep = e2eRemoved "keep";
     removedStop = e2eRemoved "stop";
     removedDelete = e2eRemoved "delete";
@@ -126,6 +154,9 @@ in {
         emptyAgentArgs = builtins.toJSON darwinNoMachines.config.launchd.user.agents.orbnix.serviceConfig.ProgramArguments;
         badOnRemoveRejected = builtins.toJSON (!badOnRemove.success);
         badNameRejected = builtins.toJSON (!badName.success);
+        badIsolationRejected = builtins.toJSON (!badIsolation.success);
+        adminGroups = toString (guestGroups true);
+        plainGroups = toString (guestGroups false);
       } ''
         fail() { echo "FAIL: $*" >&2; exit 1; }
         count=0
@@ -160,6 +191,17 @@ in {
         [ "$(jq -r '.machines.cache.cpus' "$manifest")" = 2 ] || fail "cache.cpus should be 2"
         t
         [ "$(jq -r '.machines.db.cpus' "$manifest")" = null ] || fail "db.cpus should be null"
+
+        t
+        [ "$(jq -c '.machines.cache | [.isolated, .isolateNetwork]' "$manifest")" = '[true,true]' ] || fail "cache should be isolated with its network"
+        t
+        [ "$(jq -c '.machines.db | [.isolated, .isolateNetwork]' "$manifest")" = '[false,false]' ] || fail "db should not be isolated by default"
+        t
+        [ "$badIsolationRejected" = true ] || fail "isolateNetwork without isolated was accepted"
+        t
+        case " $adminGroups " in *" wheel "*) ;; *) fail "the user is not in wheel by default: $adminGroups" ;; esac
+        t
+        case " $plainGroups " in *" wheel "*) fail "the user is in wheel with admin off: $plainGroups" ;; esac
 
         t
         [ "$(echo "$agentArgs" | jq -r '.[1]')" = apply ] || fail "agent does not run 'apply'"

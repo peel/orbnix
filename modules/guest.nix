@@ -47,13 +47,21 @@ in {
       default = 501;
       description = "UID of the default user. Must match the macOS UID for shared files to be writable.";
     };
+    admin = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Whether the default user is in `wheel`, and so may use sudo. From the Mac,
+        `orb -m <machine> -u root` works either way.
+      '';
+    };
   };
 
   config = {
     users = {
       users.${cfg.user} = {
         inherit (cfg) uid;
-        extraGroups = ["wheel" "orbstack" "audio"];
+        extraGroups = lib.optional cfg.admin "wheel" ++ ["orbstack" "audio"];
         # isNormalUser would reject a UID below 1000.
         isSystemUser = true;
         group = "users";
